@@ -14,7 +14,8 @@ module.exports = {
       // loopback-only (127.0.0.1:8090); cwd is the repo so it finds .venv and notes/models
       name: 'oura-dashboard',
       script: `${OH}/target/release/oura`,
-      args: `--db ${DB} dashboard --port 8090`,
+      // tz 0 = use each request's ?tz= (the phone/browser's current offset, so DST just works)
+      args: `--db ${DB} dashboard --port 8090 --tz-offset 0`,
       cwd: OH,
       interpreter: 'none',
     },
