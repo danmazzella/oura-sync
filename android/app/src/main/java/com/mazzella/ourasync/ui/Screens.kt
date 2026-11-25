@@ -396,4 +396,4 @@ private fun LazyListScope.trend(title: String, t: com.mazzella.ourasync.data.Tre
     }
 }
 
-enum class Tab(val label: String) { Today("Today"), Sleep("Sleep"), Activity("Activity"), Heart("Heart") }
+enum class Tab(val label: String) { Today("Today"), Sleep("Sleep"), Activity("Activity"), Heart("Heart"), Trends("Trends") }

@@ -42,8 +42,10 @@ fun LineChart(
     height: Dp = 120.dp,
     baseline: Double? = null,
     showDots: Boolean = false,
+    positiveOnly: Boolean = true,
 ) {
-    val pts = values.withIndex().filter { it.value.isFinite() && it.value > 0 }
+    // positiveOnly treats 0 as "no reading" (HR, HRV…); signed series pass false.
+    val pts = values.withIndex().filter { it.value.isFinite() && (!positiveOnly || it.value > 0) }
     val guide = MaterialTheme.colorScheme.outlineVariant
     Canvas(modifier.fillMaxWidth().height(height)) {
         if (pts.size < 2) return@Canvas

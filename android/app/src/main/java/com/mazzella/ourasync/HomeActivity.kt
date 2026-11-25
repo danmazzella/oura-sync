@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +50,7 @@ import com.mazzella.ourasync.ui.HeartScreen
 import com.mazzella.ourasync.ui.SleepScreen
 import com.mazzella.ourasync.ui.Tab
 import com.mazzella.ourasync.ui.TodayScreen
+import com.mazzella.ourasync.ui.TrendsScreen
 import kotlinx.coroutines.launch
 
 /** The app's home: native health screens rendered from the Mac mini's data. */
@@ -125,6 +127,7 @@ class HomeActivity : ComponentActivity() {
                             Tab.Sleep -> Icons.Filled.Bedtime
                             Tab.Activity -> Icons.AutoMirrored.Filled.DirectionsWalk
                             Tab.Heart -> Icons.Filled.Favorite
+                            Tab.Trends -> Icons.Filled.Insights
                         }, null) },
                     )
                 }
@@ -142,6 +145,7 @@ class HomeActivity : ComponentActivity() {
                     Tab.Sleep -> SleepScreen(s, padding)
                     Tab.Activity -> ActivityScreen(s, padding)
                     Tab.Heart -> HeartScreen(s, hr, padding)
+                    Tab.Trends -> TrendsScreen(s, padding)
                 }
             }
         }

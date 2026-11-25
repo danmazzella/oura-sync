@@ -54,6 +54,7 @@ class MainActivity : Activity() {
         button("Pair reset ring") { launchOp { Ring.pair(this, key.text.toString(), ::log); SyncWorker.schedule(this) } }
         button("Sync now") { launchOp { Ring.syncAndUpload(this, ::log) } }
         button("Enable measurements") { launchOp { Ring.enableMeasurements(this, ::log) } }
+        button("Allow background sync") { associateRing() }
         button("Copy key to clipboard") {
             val k = p.getString("key", null) ?: return@button log("not paired")
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ring key", k))
@@ -67,6 +68,32 @@ class MainActivity : Activity() {
         if (p.getString("key", null) != null) SyncWorker.schedule(this)
     }
 
+    /**
+     * Companion-device association: one system prompt, after which Android treats the app
+     * as the ring's companion and lets its hourly sync run in the background and in Doze.
+     */
+    private fun associateRing() {
+        val cdm = getSystemService(android.companion.CompanionDeviceManager::class.java)
+        if (cdm.myAssociations.isNotEmpty()) return log("background sync already allowed")
+        val filter = android.companion.BluetoothLeDeviceFilter.Builder()
+            .setScanFilter(android.bluetooth.le.ScanFilter.Builder()
+                .setServiceUuid(android.os.ParcelUuid(RingLink.SERVICE)).build())
+            .build()
+        val request = android.companion.AssociationRequest.Builder().addDeviceFilter(filter).setSingleDevice(true).build()
+        log("looking for the ring… (take it off and back on if nothing appears)")
+        cdm.associate(request, mainExecutor, object : android.companion.CompanionDeviceManager.Callback() {
+            override fun onAssociationPending(sender: android.content.IntentSender) {
+                startIntentSenderForResult(sender, 2, null, 0, 0, 0)
+            }
+            override fun onAssociationCreated(info: android.companion.AssociationInfo) {
+                log("background sync allowed")
+            }
+            override fun onFailure(error: CharSequence?) {
+                log("couldn't set up background sync: ${error ?: "unknown error"}")
+            }
+        })
+    }
+
     override fun onResume() {
         super.onResume()
         val p = Ring.prefs(this)
@@ -74,6 +101,8 @@ class MainActivity : Activity() {
         log("ring: ${p.getString("serial", null) ?: "not paired"}")
         p.getLong("lastSync", 0).takeIf { it > 0 }?.let { log("last sync: ${DateFormat.getDateTimeInstance().format(Date(it))}") }
         p.getString("lastBackground", null)?.let { log("last background run: $it") }
+        val companion = getSystemService(android.companion.CompanionDeviceManager::class.java).myAssociations.isNotEmpty()
+        log(if (companion) "background sync: allowed" else "background sync: not allowed yet — tap \"Allow background sync\"")
     }
 
     override fun onDestroy() {
