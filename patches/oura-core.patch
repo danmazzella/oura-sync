@@ -1,0 +1,42 @@
+diff --git a/crates/oura-core/src/lib.rs b/crates/oura-core/src/lib.rs
+index 378e7e1..572c4fb 100644
+--- a/crates/oura-core/src/lib.rs
++++ b/crates/oura-core/src/lib.rs
+@@ -1306,3 +1306,37 @@ mod raw_event_tests {
+         let _ = std::fs::remove_dir_all(&dir);
+     }
+ }
++
++/// The web dashboard's `/api/hourly-hr` body (HR bars per `minutes` slot), so the
++/// dashboard can run unmodified inside a phone WebView.
++#[uniffi::export]
++pub fn hr_bins_json(db_path: String, tz_offset: i64, days: u32, minutes: u32) -> String {
++    match oura_summary::hourly_hr::hr_bins(std::path::Path::new(&db_path), tz_offset, days, minutes) {
++        Ok(v) => v.to_string(),
++        Err(e) => json!({ "error": e.to_string() }).to_string(),
++    }
++}
++
++#[uniffi::export(async_runtime = "tokio")]
++impl RingSession {
++    /// Turn on automatic daytime-HR and SpO2 measurement. Both are off after a
++    /// self-pairing (the official app enables them at onboarding); this is the
++    /// on-device equivalent of `oura features --enable-hr --enable-spo2`.
++    pub async fn enable_measurements(&self, key_hex: String) -> Result<(), SyncError> {
++        use oura_protocol::protocol::{feature, feature_mode};
++        let fail = SyncError::Failed;
++        let key = parse_key(&key_hex).ok_or_else(|| fail("auth key must be 32 hex chars".into()))?;
++        let client = OuraClient::new(FfiTransport {
++            tx: self.tx.clone(),
++            writer: self.writer.clone(),
++        });
++        client.authenticate(&key).await.map_err(|e| fail(e.to_string()))?;
++        for (label, id) in [("daytime HR", feature::DAYTIME_HR), ("SpO2", feature::SPO2)] {
++            client
++                .set_feature_mode(id, feature_mode::AUTOMATIC)
++                .await
++                .map_err(|e| fail(format!("enabling {label}: {e}")))?;
++        }
++        Ok(())
++    }
++}
