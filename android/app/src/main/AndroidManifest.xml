@@ -10,7 +10,7 @@
         android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".MainActivity" android:label="Ring" android:exported="false" />
-        <activity android:name=".DashboardActivity" android:exported="true"
+        <activity android:name=".HomeActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

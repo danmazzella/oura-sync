@@ -1,0 +1,374 @@
+package com.mazzella.ourasync.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.mazzella.ourasync.data.HrBins
+import com.mazzella.ourasync.data.Night
+import com.mazzella.ourasync.data.Summary
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+
+private val good = Color(0xFF2E7D32)
+private val bad = Color(0xFFC62828)
+
+@Composable
+private fun Screen(padding: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp,
+        bottom = padding.calculateBottomPadding() + 24.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    content = content,
+)
+
+/** Nights that actually have sleep in them, newest first. */
+private fun Summary.realNights() = nights.filter { it.durationH >= 1.0 }.sortedByDescending { it.startUnix ?: 0 }
+
+// ───────────────────────────── Today ─────────────────────────────
+
+@Composable
+fun TodayScreen(s: Summary, padding: PaddingValues, open: (Tab) -> Unit) = Screen(padding) {
+    val night = s.realNights().firstOrNull()
+    val day = s.activityDaily.keys.maxOrNull()
+    item {
+        s.digest?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+        }
+    }
+    item {
+        HealthCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                ScoreRing(night?.sleepScore?.score?.toInt(), "Sleep", Area.sleep)
+                // Readiness and activity scores arrive once the server computes them.
+                ScoreRing(null, "Readiness", Area.readiness)
+                ScoreRing(null, "Activity", Area.activity)
+            }
+        }
+    }
+    item {
+        HealthCard(onClick = { open(Tab.Sleep) }) {
+            CardHeader(Icons.Filled.Bedtime, "Sleep", Area.sleep, trailing = night?.day?.let(::prettyDay), chevron = true)
+            Spacer(Modifier.height(16.dp))
+            if (night == null) EmptyNote("No nights yet. Wear the ring to bed and sync in the morning.")
+            else {
+                StatRow {
+                    Stat(hoursMinutes(night.durationH), caption = "${clock(night.start)} – ${clock(night.end)}", modifier = Modifier.weight(1f))
+                    night.efficiency?.let { Stat(fmt(it), "%", "efficiency", Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (night.hypnogram.size > 1) Hypnogram(night.hypnogram, height = 72.dp)
+                else StageBar(night.deepPct ?: 0.0, night.lightPct ?: 0.0, night.remPct ?: 0.0, night.wakePct ?: 0.0)
+            }
+        }
+    }
+    item {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            VitalTile("Resting HR", fmt(s.vitals.rhr.latest), "bpm", s.vitals.rhr.deltaPct, higherIsBetter = false,
+                icon = Icons.Filled.Favorite, tint = Area.heart, series = s.vitals.rhr.series, modifier = Modifier.weight(1f)) { open(Tab.Heart) }
+            VitalTile("HRV", fmt(s.vitals.hrv.latest), "ms", s.vitals.hrv.deltaPct, higherIsBetter = true,
+                icon = Icons.Filled.MonitorHeart, tint = Area.readiness, series = s.vitals.hrv.series, modifier = Modifier.weight(1f)) { open(Tab.Heart) }
+        }
+    }
+    item {
+        val stat = day?.let { s.activityDaily[it] }
+        HealthCard(onClick = { open(Tab.Activity) }) {
+            CardHeader(Icons.AutoMirrored.Filled.DirectionsWalk, "Activity", Area.activity, trailing = day?.let(::prettyDay), chevron = true)
+            Spacer(Modifier.height(16.dp))
+            if (stat == null) EmptyNote("No activity data yet.")
+            else {
+                StatRow {
+                    Stat(thousands(stat.steps), caption = "steps", modifier = Modifier.weight(1f))
+                    Stat(fmt(stat.activeKcal), "kcal", "active", Modifier.weight(1f))
+                    Stat(fmt(stat.totalKcal), "kcal", "total", Modifier.weight(1f))
+                }
+                s.activityProfile[day]?.let { Spacer(Modifier.height(12.dp)); AreaChart(it, color = Area.activity, height = 64.dp) }
+            }
+        }
+    }
+    item {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val temps = s.realNights().reversed().mapNotNull { it.skinTemp }
+            VitalTile("Skin temp", fmt(night?.skinTemp, 1), "°C", null, true, Icons.Filled.Thermostat, Area.vitals, temps,
+                Modifier.weight(1f), caption = "last night")
+            val spo2 = s.realNights().reversed().mapNotNull { it.spo2Mean }
+            VitalTile("Blood oxygen", fmt(night?.spo2Mean), "%", null, true, Icons.Filled.WaterDrop, Area.heart, spo2,
+                Modifier.weight(1f), caption = "last night")
+        }
+    }
+    s.sleepDebt?.takeIf { it.valid }?.let { debt ->
+        item {
+            HealthCard(onClick = { open(Tab.Sleep) }) {
+                CardHeader(Icons.Filled.HourglassBottom, "Sleep debt", Area.sleep, trailing = "14 days")
+                Spacer(Modifier.height(12.dp))
+                Stat(hoursMinutes(debt.debtMin / 60), caption = debt.state.replace('_', ' '))
+            }
+        }
+    }
+    s.symptoms?.takeIf { it.available }?.let { sym ->
+        item {
+            HealthCard {
+                CardHeader(Icons.Filled.HealthAndSafety, "Symptom radar", Area.vitals)
+                Spacer(Modifier.height(12.dp))
+                val (text, color) = when (sym.trafficLight) {
+                    "MAJOR_SIGNS" -> "Major signs of strain" to bad
+                    "MINOR_SIGNS" -> "Minor signs of strain" to Color(0xFFF57C00)
+                    else -> "No signs" to good
+                }
+                Text(text, style = MaterialTheme.typography.titleLarge, color = color)
+                sym.biomarkers.filter { it.indicatesSymptoms }.forEach {
+                    Text("${it.type} ${it.reason?.lowercase() ?: ""}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    s.device?.let { d ->
+        item {
+            Text(listOfNotNull(d.batteryPct?.let { "Ring battery $it%" }, d.synced?.let { "last synced $it" }).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(4.dp))
+        }
+    }
+}
+
+@Composable
+private fun VitalTile(
+    title: String, value: String, unit: String, deltaPct: Double?, higherIsBetter: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, series: List<Double>,
+    modifier: Modifier = Modifier, caption: String? = null, onClick: (() -> Unit)? = null,
+) {
+    HealthCard(modifier, onClick) {
+        CardHeader(icon, title, tint)
+        Spacer(Modifier.height(12.dp))
+        val (text, isGood) = deltaCaption(deltaPct, higherIsBetter)
+        Stat(value, unit, caption ?: text, captionColor = when (isGood) { true -> good; false -> bad; null -> null })
+        if (series.size > 1) { Spacer(Modifier.height(8.dp)); LineChart(series.takeLast(14), color = tint, height = 44.dp) }
+    }
+}
+
+// ───────────────────────────── Sleep ─────────────────────────────
+
+@Composable
+fun SleepScreen(s: Summary, padding: PaddingValues) {
+    val nights = s.realNights()
+    var idx by remember { mutableIntStateOf(0) }
+    Screen(padding) {
+        if (nights.isEmpty()) { item { HealthCard { EmptyNote("No nights yet. Wear the ring to bed and sync in the morning.") } }; return@Screen }
+        val n = nights[idx.coerceIn(nights.indices)]
+        item { DayPager(prettyDay(n.day), (idx < nights.lastIndex), (idx > 0), { idx++ }, { idx-- }) }
+        item {
+            HealthCard {
+                StatRow {
+                    Stat(hoursMinutes(n.durationH), caption = "in bed", modifier = Modifier.weight(1f))
+                    Stat("${clock(n.start)}", caption = "to ${clock(n.end)}", modifier = Modifier.weight(1f))
+                    n.sleepScore?.let { Stat(fmt(it.score), caption = "sleep score", modifier = Modifier.weight(1f)) }
+                }
+            }
+        }
+        if (n.hypnogram.size > 1) item {
+            HealthCard {
+                CardHeader(Icons.Filled.Bedtime, "Sleep stages", Area.sleep,
+                    trailing = if (n.stagingSource?.contains("estimate") == true || n.stagingSource == null) "estimated" else null)
+                Spacer(Modifier.height(16.dp))
+                Hypnogram(n.hypnogram)
+                AxisLabels(listOf(clock(n.start), clock(n.end)))
+                Spacer(Modifier.height(16.dp))
+                StageBar(n.deepPct ?: 0.0, n.lightPct ?: 0.0, n.remPct ?: 0.0, n.wakePct ?: 0.0)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Legend("Deep", n.deepPct, StageColors.deep); Legend("Light", n.lightPct, StageColors.light)
+                    Legend("REM", n.remPct, StageColors.rem); Legend("Awake", n.wakePct, StageColors.awake)
+                }
+            }
+        }
+        n.metrics?.let { m ->
+            fun num(k: String) = m[k]?.jsonPrimitive?.doubleOrNull
+            item {
+                HealthCard {
+                    CardHeader(Icons.Filled.Bedtime, "Details", Area.sleep)
+                    Spacer(Modifier.height(16.dp))
+                    StatRow {
+                        Stat(fmt(num("sol_min")), "min", "to fall asleep", Modifier.weight(1f))
+                        Stat(fmt(num("waso_min")), "min", "awake in night", Modifier.weight(1f))
+                        Stat(fmt(num("efficiency_pct") ?: n.efficiency), "%", "efficiency", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    StatRow {
+                        Stat(fmt(num("rem_latency_min")), "min", "REM latency", Modifier.weight(1f))
+                        Stat(fmt(num("awakenings")), caption = "awakenings", modifier = Modifier.weight(1f))
+                        Stat(fmt(num("cycles")), caption = "cycles", modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        n.series?.let { ser ->
+            item { SectionTitle("Overnight") }
+            signal("Heart rate", ser.hr, "bpm", Area.heart, n.rhr)
+            signal("HRV", ser.hrv, "ms", Area.readiness, n.hrvMs)
+            signal("Blood oxygen", ser.spo2, "%", Area.vitals, n.spo2Mean)
+            signal("Skin temperature", ser.temp, "°C", Color(0xFFF57C00), n.skinTemp, 1)
+            n.breathRate?.let { br -> item { HealthCard { CardHeader(Icons.Filled.Air, "Breathing rate", Area.vitals); Spacer(Modifier.height(8.dp)); Stat(fmt(br, 1), "/min", "average") } } }
+        }
+        s.sleepDebt?.takeIf { it.days.isNotEmpty() }?.let { debt ->
+            item {
+                HealthCard {
+                    CardHeader(Icons.Filled.HourglassBottom, "Sleep vs need", Area.sleep, trailing = "need ${fmt(debt.needH, 1)}h")
+                    Spacer(Modifier.height(12.dp))
+                    LineChart(debt.days.map { (it.totalSleepMin ?: 0.0) / 60 }, color = Area.sleep, baseline = debt.needH, showDots = true)
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.signal(title: String, values: List<Double>, unit: String, color: Color, avg: Double?, decimals: Int = 0) {
+    if (values.count { it > 0 } < 2) return
+    item {
+        HealthCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("${fmt(avg, decimals)} $unit", style = MaterialTheme.typography.titleMedium, color = color)
+            }
+            Spacer(Modifier.height(8.dp))
+            LineChart(values, color = color, height = 90.dp)
+        }
+    }
+}
+
+@Composable
+private fun Legend(label: String, pct: Double?, color: Color) = Row(verticalAlignment = Alignment.CenterVertically) {
+    androidx.compose.foundation.Canvas(Modifier.width(10.dp).height(10.dp)) { drawCircle(color) }
+    Spacer(Modifier.width(6.dp))
+    Text("$label ${fmt(pct)}%", style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun DayPager(label: String, hasOlder: Boolean, hasNewer: Boolean, older: () -> Unit, newer: () -> Unit) =
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = older, enabled = hasOlder) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Older") }
+        Text(label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        IconButton(onClick = newer, enabled = hasNewer) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Newer") }
+    }
+
+// ───────────────────────────── Activity ─────────────────────────────
+
+@Composable
+fun ActivityScreen(s: Summary, padding: PaddingValues) {
+    val days = (s.activityDaily.keys + s.activityProfile.keys).distinct().sortedDescending()
+    var idx by remember { mutableIntStateOf(0) }
+    Screen(padding) {
+        if (days.isEmpty()) { item { HealthCard { EmptyNote("No activity yet. Steps and movement show up after your first sync with the ring worn.") } }; return@Screen }
+        val day = days[idx.coerceIn(days.indices)]
+        val stat = s.activityDaily[day]
+        val profile = s.activityProfile[day].orEmpty()
+        item { DayPager(prettyDay(day), (idx < days.lastIndex), (idx > 0), { idx++ }, { idx-- }) }
+        item {
+            HealthCard {
+                StatRow {
+                    Stat(thousands(stat?.steps), caption = "steps", modifier = Modifier.weight(1f))
+                    Stat(fmt(stat?.distanceM?.div(1000), 1), "km", "distance", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(12.dp))
+                StatRow {
+                    Stat(fmt(stat?.activeKcal), "kcal", "active", Modifier.weight(1f))
+                    Stat(fmt(stat?.totalKcal), "kcal", "total burn", Modifier.weight(1f))
+                }
+            }
+        }
+        if (profile.isNotEmpty()) item {
+            HealthCard {
+                CardHeader(Icons.AutoMirrored.Filled.DirectionsWalk, "Movement through the day", Area.activity)
+                Spacer(Modifier.height(16.dp))
+                AreaChart(profile, color = Area.activity)
+                AxisLabels(listOf("00", "06", "12", "18", "24"))
+                Spacer(Modifier.height(16.dp))
+                // profile is MET above rest per 15 min: ≥ 2 above rest ≈ 3 MET (moderate), ≥ 5 ≈ vigorous
+                StatRow {
+                    Stat("${profile.count { it >= 5 } * 15}", "min", "vigorous", Modifier.weight(1f))
+                    Stat("${profile.count { it in 2.0..<5.0 } * 15}", "min", "moderate", Modifier.weight(1f))
+                    Stat(fmt(profile.maxOrNull()?.plus(1), 1), "MET", "peak", Modifier.weight(1f))
+                }
+            }
+        }
+        s.fitness?.vo2max?.let { v ->
+            item { HealthCard { CardHeader(Icons.Filled.Favorite, "Cardio fitness", Area.heart); Spacer(Modifier.height(8.dp)); Stat(fmt(v, 1), "VO₂max", "estimated") } }
+        }
+    }
+}
+
+// ───────────────────────────── Heart ─────────────────────────────
+
+@Composable
+fun HeartScreen(s: Summary, hr: HrBins?, padding: PaddingValues) = Screen(padding) {
+    item {
+        HealthCard {
+            CardHeader(Icons.Filled.Favorite, "Heart rate", Area.heart, trailing = hr?.latest?.let { "latest ${fmt(it.bpm)} bpm" })
+            Spacer(Modifier.height(16.dp))
+            val today = hr?.bins?.lastOrNull()?.ymd
+            val bins = hr?.bins.orEmpty().filter { it.ymd == today }
+            if (bins.isEmpty()) EmptyNote("No heart-rate readings yet today.")
+            else {
+                StatRow {
+                    Stat(fmt(bins.minOf { it.low }), "bpm", "low", Modifier.weight(1f))
+                    Stat(fmt(bins.map { it.median }.average()), "bpm", "average", Modifier.weight(1f))
+                    Stat(fmt(bins.maxOf { it.high }), "bpm", "high", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(16.dp))
+                RangeBars(bins.map { it.low }, bins.map { it.high }, bins.map { it.median }, color = Area.heart)
+                AxisLabels(listOf("%02d:00".format(bins.first().hour), "%02d:00".format(bins.last().hour)))
+            }
+        }
+    }
+    trend("Resting heart rate", s.vitals.rhr, "bpm", Area.heart, higherIsBetter = false)
+    trend("Heart rate variability", s.vitals.hrv, "ms", Area.readiness, higherIsBetter = true)
+}
+
+private fun LazyListScope.trend(title: String, t: com.mazzella.ourasync.data.Trend, unit: String, color: Color, higherIsBetter: Boolean) = item {
+    HealthCard {
+        CardHeader(Icons.Filled.MonitorHeart, title, color, trailing = "nightly")
+        Spacer(Modifier.height(12.dp))
+        val (text, isGood) = deltaCaption(t.deltaPct, higherIsBetter)
+        Stat(fmt(t.latest), unit, text, captionColor = when (isGood) { true -> good; false -> bad; null -> null })
+        if (t.series.size > 1) {
+            Spacer(Modifier.height(12.dp))
+            LineChart(t.series, color = color, baseline = t.baseline, showDots = true)
+            Text("dashed line: your baseline", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else EmptyNote("Trends appear after a few nights.")
+    }
+}
+
+enum class Tab(val label: String) { Today("Today"), Sleep("Sleep"), Activity("Activity"), Heart("Heart") }
