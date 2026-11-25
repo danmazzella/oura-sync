@@ -21,7 +21,17 @@ data class Summary(
     @SerialName("sleep_debt") val sleepDebt: SleepDebt? = null,
     val symptoms: Symptoms? = null,
     val activity: List<Session> = emptyList(),
+    val readiness: List<Readiness> = emptyList(),
     val error: String? = null,
+)
+
+@Serializable
+data class Readiness(
+    val date: String,
+    val score: Double,
+    val provisional: Boolean = true,
+    @SerialName("nights_of_history") val nightsOfHistory: Int = 0,
+    val contributors: List<ScoreComponent> = emptyList(),
 )
 
 @Serializable

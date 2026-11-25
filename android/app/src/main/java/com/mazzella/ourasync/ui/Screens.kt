@@ -71,13 +71,14 @@ fun TodayScreen(s: Summary, padding: PaddingValues, open: (Tab) -> Unit) = Scree
     item {
         HealthCard {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                ScoreRing(s.readiness.lastOrNull()?.score?.toInt(), "Readiness", Area.readiness)
                 ScoreRing(night?.sleepScore?.score?.toInt(), "Sleep", Area.sleep)
-                // Readiness and activity scores arrive once the server computes them.
-                ScoreRing(null, "Readiness", Area.readiness)
+                // Activity score arrives once the server computes it.
                 ScoreRing(null, "Activity", Area.activity)
             }
         }
     }
+    s.readiness.lastOrNull()?.let { r -> item { ReadinessCard(r) } }
     item {
         HealthCard(onClick = { open(Tab.Sleep) }) {
             CardHeader(Icons.Filled.Bedtime, "Sleep", Area.sleep, trailing = night?.day?.let(::prettyDay), chevron = true)
@@ -160,6 +161,30 @@ fun TodayScreen(s: Summary, padding: PaddingValues, open: (Tab) -> Unit) = Scree
             Text(listOfNotNull(d.batteryPct?.let { "Ring battery $it%" }, d.synced?.let { "last synced $it" }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(4.dp))
+        }
+    }
+}
+
+private val contributorNames = mapOf(
+    "resting_hr" to "Resting heart rate", "previous_night" to "Previous night", "hrv_balance" to "HRV balance",
+    "temperature" to "Body temperature", "sleep_balance" to "Sleep balance", "previous_day_activity" to "Previous day activity",
+    "recovery_index" to "Recovery index", "activity_balance" to "Activity balance",
+)
+
+@Composable
+private fun ReadinessCard(r: com.mazzella.ourasync.data.Readiness) = HealthCard {
+    CardHeader(Icons.Filled.HealthAndSafety, "Readiness", Area.readiness,
+        trailing = if (r.provisional) "learning · ${r.nightsOfHistory}/14 nights" else prettyDay(r.date))
+    Spacer(Modifier.height(12.dp))
+    r.contributors.sortedByDescending { it.weight }.forEach { c ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(contributorNames[c.key] ?: c.key, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (c.score / 100).toFloat() }, color = Area.readiness,
+                modifier = Modifier.width(110.dp).height(6.dp), drawStopIndicator = {},
+            )
+            Text(fmt(c.score), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(36.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
     }
 }
