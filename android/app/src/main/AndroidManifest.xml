@@ -13,7 +13,7 @@
         android:label="Oura Sync"
         android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-        <activity android:name=".MainActivity" android:label="Ring" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:label="Settings" android:exported="false" />
         <activity android:name=".HomeActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>

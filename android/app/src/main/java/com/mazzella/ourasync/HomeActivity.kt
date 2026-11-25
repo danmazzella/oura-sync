@@ -111,7 +111,7 @@ class HomeActivity : ComponentActivity() {
                     actions = {
                         if (busy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
                         else IconButton(onClick = { syncAll() }) { Icon(Icons.Filled.Sync, "Sync ring") }
-                        IconButton(onClick = { startActivity(Intent(this@HomeActivity, MainActivity::class.java)) }) {
+                        IconButton(onClick = { startActivity(Intent(this@HomeActivity, SettingsActivity::class.java)) }) {
                             Icon(Icons.Filled.Settings, "Ring settings")
                         }
                     },
