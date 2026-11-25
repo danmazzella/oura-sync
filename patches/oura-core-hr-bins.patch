@@ -1,0 +1,18 @@
+diff --git a/crates/oura-core/src/lib.rs b/crates/oura-core/src/lib.rs
+index 378e7e1..d00a7c3 100644
+--- a/crates/oura-core/src/lib.rs
++++ b/crates/oura-core/src/lib.rs
+@@ -1306,3 +1306,13 @@ mod raw_event_tests {
+         let _ = std::fs::remove_dir_all(&dir);
+     }
+ }
++
++/// The web dashboard's `/api/hourly-hr` body (HR bars per `minutes` slot), so the
++/// dashboard can run unmodified inside a phone WebView.
++#[uniffi::export]
++pub fn hr_bins_json(db_path: String, tz_offset: i64, days: u32, minutes: u32) -> String {
++    match oura_summary::hourly_hr::hr_bins(std::path::Path::new(&db_path), tz_offset, days, minutes) {
++        Ok(v) => v.to_string(),
++        Err(e) => json!({ "error": e.to_string() }).to_string(),
++    }
++}

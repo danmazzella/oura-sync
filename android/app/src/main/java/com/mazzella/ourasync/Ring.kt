@@ -21,7 +21,7 @@ object Ring {
     private const val UPLOAD_BATCH = 2000
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("ring", Context.MODE_PRIVATE)
-    private fun dbPath(ctx: Context) = File(ctx.filesDir, "oura.db").path
+    fun dbPath(ctx: Context) = File(ctx.filesDir, "oura.db").path
 
     /** Adopt a factory-reset ring. Reuses [existingKey] (hex) if given, else mints one. Returns the key. */
     suspend fun pair(ctx: Context, existingKey: String?, log: (String) -> Unit): String = busy.withLock {
