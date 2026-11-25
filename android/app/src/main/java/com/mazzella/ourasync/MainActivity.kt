@@ -33,12 +33,21 @@ class MainActivity : Activity() {
         }.also(col::addView)
         fun button(label: String, onClick: () -> Unit) = Button(this).apply { text = label; setOnClickListener { onClick() } }.also(col::addView)
 
-        val server = field("upload server, e.g. https://oura.example.com/upload", p.getString("server", "https://oura.example.com/upload"))
+        val server = field("Mac mini server, e.g. https://oura.example.com", Ring.server(this))
         val token = field("upload token", p.getString("token", null)).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+        val dashUser = field("dashboard username", p.getString("dashUser", null))
+        val dashPass = field("dashboard password", p.getString("dashPass", null)).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
         button("Save server") {
-            p.edit().putString("server", server.text.toString().trim()).putString("token", token.text.toString().trim()).apply()
+            p.edit()
+                .putString("server", server.text.toString().trim())
+                .putString("token", token.text.toString().trim())
+                .putString("dashUser", dashUser.text.toString().trim())
+                .putString("dashPass", dashPass.text.toString())
+                .apply()
             log("saved")
         }
         val key = field("existing ring key (hex) — empty mints a new one", null)

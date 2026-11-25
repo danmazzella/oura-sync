@@ -21,6 +21,11 @@ object Ring {
     private const val UPLOAD_BATCH = 2000
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("ring", Context.MODE_PRIVATE)
+
+    /** The Mac mini's base URL: dashboard at `/`, uploads at `/upload/events`. */
+    fun server(ctx: Context): String =
+        prefs(ctx).getString("server", null)?.trim()?.trimEnd('/')?.removeSuffix("/upload")?.ifEmpty { null }
+            ?: "https://oura.example.com"
     fun dbPath(ctx: Context) = File(ctx.filesDir, "oura.db").path
 
     /** Adopt a factory-reset ring. Reuses [existingKey] (hex) if given, else mints one. Returns the key. */
@@ -86,7 +91,7 @@ object Ring {
      */
     private suspend fun upload(ctx: Context, log: (String) -> Unit) = withContext(Dispatchers.IO) {
         val p = prefs(ctx)
-        val server = p.getString("server", null)?.trimEnd('/')?.ifEmpty { null } ?: return@withContext log("no server set; skipping upload")
+        val server = server(ctx)
         val token = p.getString("token", null) ?: return@withContext log("no upload token set; skipping upload")
         SQLiteDatabase.openDatabase(dbPath(ctx), null, SQLiteDatabase.OPEN_READONLY).use { db ->
             var after = p.getLong("uploadedId", 0)
@@ -117,7 +122,7 @@ object Ring {
                         .put("serial", c.getString(0)).put("hardware_id", c.getString(1)).put("firmware", c.getString(2))
                         .put("api_version", c.getString(3)).put("mac", c.getString(4)).put("updated_unix", c.getLong(5)))
                 }
-                post("$server/events", token, JSONObject().put("device", device).put("events", events))
+                post("$server/upload/events", token, JSONObject().put("device", device).put("events", events))
                 after = last
                 sent += events.length()
                 p.edit().putLong("uploadedId", after).apply()

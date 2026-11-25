@@ -6,28 +6,25 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.webkit.HttpAuthHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.Toast
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
-import uniffi.oura_core.hrBinsJson
-import uniffi.oura_core.summaryJson
 import java.io.ByteArrayInputStream
-import java.io.File
-import kotlin.math.roundToLong
 
 /**
- * open_health's web dashboard, bundled as assets and served from a fake origin. Its
- * `/api/…` calls are answered on-device from the phone's own oura.db via oura-core, so it
- * works offline. Endpoints that need the desktop server (profile, live HR, key export…)
- * answer 404 and the page shows its own error for them.
+ * The Mac mini's dashboard (all computation lives there). The phone only answers the
+ * dashboard's Sync button itself, so it means "sync the ring over Bluetooth and upload".
  */
 class DashboardActivity : Activity() {
     private lateinit var web: WebView
+    private var authTries = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +35,7 @@ class DashboardActivity : Activity() {
             settings.allowContentAccess = false
             webViewClient = Client()
         }
-        val settingsButton = Button(this).apply {
+        val ringButton = Button(this).apply {
             text = "Ring"
             setOnClickListener { startActivity(Intent(this@DashboardActivity, MainActivity::class.java)) }
         }
@@ -50,18 +47,23 @@ class DashboardActivity : Activity() {
                 insets
             }
             addView(web)
-            addView(settingsButton, FrameLayout.LayoutParams(
+            addView(ringButton, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.END,
             ).apply { setMargins(0, 0, 32, 48) })
         })
         if (Ring.prefs(this).getString("key", null) != null) SyncWorker.schedule(this)
-        web.loadUrl("$ORIGIN/")
+        load()
     }
 
     override fun onRestart() {
         super.onRestart()
-        web.reload() // pick up a sync that ran while we were away
+        load() // server address or login may have changed in the Ring screen
+    }
+
+    private fun load() {
+        authTries = 0
+        web.loadUrl(Ring.server(this) + "/")
     }
 
     @Deprecated("Activity back handling")
@@ -70,70 +72,37 @@ class DashboardActivity : Activity() {
     }
 
     private inner class Client : WebViewClient() {
+        private fun ours(url: Uri) = url.host == Uri.parse(Ring.server(this@DashboardActivity)).host
+
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
-            if (req.url.host == HOST) return false
+            if (ours(req.url)) return false
             startActivity(Intent(Intent.ACTION_VIEW, req.url)) // external links open in the browser
             return true
         }
 
-        // Runs on a WebView background thread, so blocking on Rust/BLE here is fine.
-        override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
-            val url = req.url
-            if (url.host != HOST) return null
-            val path = url.path ?: "/"
-            return if (path.startsWith("/api/")) api(req.method, path, url) else asset(path)
-        }
-    }
-
-    private fun api(method: String, path: String, url: Uri): WebResourceResponse {
-        val db = Ring.dbPath(this)
-        val tz = url.getQueryParameter("tz")?.toDoubleOrNull()?.roundToLong()
-            ?: (java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 3_600_000L)
-        return when {
-            method == "GET" && path == "/api/summary" ->
-                json(200, if (File(db).exists()) summaryJson(db, tz) else """{"error":"no data yet — sync the ring first"}""")
-            method == "GET" && path == "/api/hourly-hr" -> json(200, hrBinsJson(db, tz,
-                url.getQueryParameter("days")?.toUIntOrNull() ?: 0u,
-                url.getQueryParameter("minutes")?.toUIntOrNull() ?: 60u))
-            method == "POST" && path == "/api/sync" -> {
-                val result = try {
-                    runBlocking { Ring.syncAndUpload(this@DashboardActivity) {} }
-                    JSONObject().put("ok", true).put("message", "Synced")
-                } catch (e: Throwable) {
-                    JSONObject().put("ok", false).put("message", e.message ?: e.toString())
-                }
-                json(200, result.toString())
+        override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
+            val p = Ring.prefs(this@DashboardActivity)
+            val user = p.getString("dashUser", null)
+            val pass = p.getString("dashPass", null)
+            if (user.isNullOrEmpty() || pass.isNullOrEmpty() || authTries++ > 0) {
+                handler.cancel()
+                Toast.makeText(this@DashboardActivity, "Set the dashboard login in Ring settings", Toast.LENGTH_LONG).show()
+            } else {
+                handler.proceed(user, pass)
             }
-            else -> json(404, """{"error":"not available in the phone app"}""")
         }
-    }
 
-    private fun asset(path: String): WebResourceResponse {
-        val name = if (path == "/") "index.html" else path.trimStart('/')
-        if (name.contains("..")) return json(404, "{}")
-        return try {
-            WebResourceResponse(mime(name), "utf-8", assets.open("dashboard/$name"))
-        } catch (_: java.io.IOException) {
-            WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, ByteArrayInputStream(ByteArray(0)))
+        // Runs on a WebView background thread, so blocking on BLE + upload here is fine.
+        override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+            if (!(ours(req.url) && req.method == "POST" && req.url.path == "/api/sync")) return null
+            val result = try {
+                runBlocking { Ring.syncAndUpload(this@DashboardActivity) {} }
+                JSONObject().put("ok", true).put("message", "Synced and uploaded")
+            } catch (e: Throwable) {
+                JSONObject().put("ok", false).put("message", e.message ?: e.toString())
+            }
+            return WebResourceResponse("application/json", "utf-8", 200, "OK", null,
+                ByteArrayInputStream(result.toString().toByteArray()))
         }
-    }
-
-    private fun json(code: Int, body: String) = WebResourceResponse(
-        "application/json", "utf-8", code, if (code == 200) "OK" else "Error", null,
-        ByteArrayInputStream(body.toByteArray()),
-    )
-
-    private fun mime(name: String) = when (name.substringAfterLast('.')) {
-        "html" -> "text/html"
-        "js" -> "text/javascript"
-        "css" -> "text/css"
-        "svg" -> "image/svg+xml"
-        "png" -> "image/png"
-        else -> "application/octet-stream"
-    }
-
-    companion object {
-        private const val HOST = "dashboard.local"
-        private const val ORIGIN = "https://$HOST"
     }
 }
