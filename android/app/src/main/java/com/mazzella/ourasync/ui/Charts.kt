@@ -23,6 +23,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 
 /** Sleep stage colours (fixed, not dynamic, so stages read the same everywhere). */
 object StageColors {
@@ -178,5 +188,60 @@ fun ScoreRing(score: Int?, label: String, color: Color, modifier: Modifier = Mod
         }
         Spacer(Modifier.height(6.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Local "HH:mm" for a unix time. */
+fun hm(unix: Long): String = java.time.Instant.ofEpochSecond(unix).atZone(java.time.ZoneId.systemDefault())
+    .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+
+/** Long-press and slide across [chart] to read one point; "Data" swaps the chart for a table.
+ *  [point] gives (time label, value text) or null for no reading. [slots] = bar-style charts
+ *  (n equal columns) rather than line charts (points at the ends). [rows] overrides the table. */
+@Composable
+fun Drill(
+    count: Int,
+    point: (Int) -> Pair<String, String>?,
+    slots: Boolean = false,
+    rows: List<Pair<String, String>>? = null,
+    chart: @Composable () -> Unit,
+) {
+    var table by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var sel by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    val cursor = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            val p = sel?.let(point)
+            Text(when { sel == null -> if (table) "" else "Hold and slide to inspect"; p == null -> "No reading"; else -> "${p.first}   ${p.second}" },
+                style = if (sel == null) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
+                color = if (sel == null) muted else cursor, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = { table = !table; sel = null }) { Text(if (table) "Chart" else "Data") }
+        }
+        if (table) {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                (rows ?: (0 until count).mapNotNull(point)).forEach { (k, v) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(k, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.weight(1f))
+                        Text(v, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        } else if (count > 0) {
+            fun x(i: Int, w: Float) = if (slots) (i + 0.5f) * w / count else i * w / (count - 1f).coerceAtLeast(1f)
+            Box(Modifier
+                .pointerInput(count, slots) {
+                    fun idx(px: Float) = (if (slots) (px / size.width * count).toInt()
+                        else (px / size.width * (count - 1)).roundToInt()).coerceIn(0, count - 1)
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { sel = idx(it.x) }, onDragEnd = { sel = null }, onDragCancel = { sel = null },
+                    ) { change, _ -> change.consume(); sel = idx(change.position.x) }
+                }
+                .drawWithContent {
+                    drawContent()
+                    sel?.let { i -> drawLine(cursor.copy(alpha = 0.7f), Offset(x(i, size.width), 0f),
+                        Offset(x(i, size.width), size.height), strokeWidth = 1.5.dp.toPx()) }
+                }) { chart() }
+        }
     }
 }

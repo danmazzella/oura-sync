@@ -288,7 +288,19 @@ fun SleepScreen(s: Summary, padding: PaddingValues) {
                 CardHeader(Icons.Filled.Bedtime, "Sleep stages", Area.sleep,
                     trailing = if (n.stagingSource?.contains("estimate") == true || n.stagingSource == null) "estimated" else null)
                 Spacer(Modifier.height(16.dp))
-                Hypnogram(n.hypnogram)
+                val st = n.hypnogram
+                val t0 = n.startUnix
+                fun at(i: Int) = t0?.let { hm(it + i * 30L) } ?: "${i / 2} min"
+                val runs = buildList {
+                    var i = 0
+                    while (i < st.size) {
+                        var j = i
+                        while (j < st.size && st[j] == st[i]) j++
+                        add("${at(i)}–${at(j)}" to "${stageName(st[i])} · ${(j - i + 1) / 2} min")
+                        i = j
+                    }
+                }
+                Drill(st.size, { i -> at(i) to stageName(st[i]) }, slots = true, rows = runs) { Hypnogram(st) }
                 AxisLabels(listOf(clock(n.start), clock(n.end)))
                 Spacer(Modifier.height(16.dp))
                 StageBar(n.deepPct ?: 0.0, n.lightPct ?: 0.0, n.remPct ?: 0.0, n.wakePct ?: 0.0)
@@ -321,10 +333,10 @@ fun SleepScreen(s: Summary, padding: PaddingValues) {
         }
         n.series?.let { ser ->
             item { SectionTitle("Overnight") }
-            signal("Heart rate", ser.hr, "bpm", Area.heart, n.rhr)
-            signal("HRV", ser.hrv, "ms", Area.readiness, n.hrvMs)
-            signal("Blood oxygen", ser.spo2, "%", Area.vitals, n.spo2Mean)
-            signal("Skin temperature", ser.temp, "°C", Color(0xFFF57C00), n.skinTemp, 1)
+            signal("Heart rate", ser.hr, "bpm", Area.heart, n.rhr, n)
+            signal("HRV", ser.hrv, "ms", Area.readiness, n.hrvMs, n)
+            signal("Blood oxygen", ser.spo2, "%", Area.vitals, n.spo2Mean, n)
+            signal("Skin temperature", ser.temp, "°C", Color(0xFFF57C00), n.skinTemp, n, 1)
             n.breathRate?.let { br -> item { HealthCard { CardHeader(Icons.Filled.Air, "Breathing rate", Area.vitals); Spacer(Modifier.height(8.dp)); Stat(fmt(br, 1), "/min", "average") } } }
         }
         s.sleepDebt?.takeIf { it.days.isNotEmpty() }?.let { debt ->
@@ -332,14 +344,17 @@ fun SleepScreen(s: Summary, padding: PaddingValues) {
                 HealthCard {
                     CardHeader(Icons.Filled.HourglassBottom, "Sleep vs need", Area.sleep, trailing = "need ${fmt(debt.needH, 1)}h")
                     Spacer(Modifier.height(12.dp))
-                    LineChart(debt.days.map { (it.totalSleepMin ?: 0.0) / 60 }, color = Area.sleep, baseline = debt.needH, showDots = true)
+                    Drill(debt.days.size, { i -> debt.days[i].let { d -> d.totalSleepMin?.let { prettyDay(d.date) to hoursMinutes(it / 60) } } }) {
+                        LineChart(debt.days.map { (it.totalSleepMin ?: 0.0) / 60 }, color = Area.sleep, baseline = debt.needH, showDots = true)
+                    }
                 }
             }
         }
     }
 }
 
-private fun LazyListScope.signal(title: String, values: List<Double>, unit: String, color: Color, avg: Double?, decimals: Int = 0) {
+private fun LazyListScope.signal(title: String, values: List<Double>, unit: String, color: Color, avg: Double?,
+                                  night: com.mazzella.ourasync.data.Night, decimals: Int = 0) {
     if (values.count { it > 0 } < 2) return
     item {
         HealthCard {
@@ -348,7 +363,13 @@ private fun LazyListScope.signal(title: String, values: List<Double>, unit: Stri
                 Text("${fmt(avg, decimals)} $unit", style = MaterialTheme.typography.titleMedium, color = color)
             }
             Spacer(Modifier.height(8.dp))
-            LineChart(values, color = color, height = 90.dp)
+            val a = night.startUnix
+            val b = night.endUnix
+            Drill(values.size, { i ->
+                values[i].takeIf { it > 0 }?.let {
+                    (if (a != null && b != null) hm(a + (b - a) * i / (values.size - 1).coerceAtLeast(1)) else "#${i + 1}") to "${fmt(it, decimals)} $unit"
+                }
+            }) { LineChart(values, color = color, height = 90.dp) }
         }
     }
 }
@@ -398,7 +419,9 @@ fun ActivityScreen(s: Summary, padding: PaddingValues) {
             HealthCard {
                 CardHeader(Icons.AutoMirrored.Filled.DirectionsWalk, "Movement through the day", Area.activity)
                 Spacer(Modifier.height(16.dp))
-                AreaChart(profile, color = Area.activity)
+                Drill(profile.size, { i -> "%02d:%02d–%02d:%02d".format(i / 4, i % 4 * 15, (i + 1) / 4, (i + 1) % 4 * 15) to "${fmt(profile[i] + 1, 1)} MET" }) {
+                    AreaChart(profile, color = Area.activity)
+                }
                 AxisLabels(listOf("00", "06", "12", "18", "24"))
                 Spacer(Modifier.height(16.dp))
                 // profile is MET above rest per 15 min: ≥ 2 above rest ≈ 3 MET (moderate), ≥ 5 ≈ vigorous
@@ -468,7 +491,9 @@ fun HeartScreen(s: Summary, hr: HrBins?, padding: PaddingValues) = Screen(paddin
                     Stat(fmt(bins.maxOf { it.high }), "bpm", "high", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(16.dp))
-                RangeBars(bins.map { it.low }, bins.map { it.high }, bins.map { it.median }, color = Area.heart)
+                Drill(bins.size, { i -> bins[i].let { b -> "%02d:%02d".format(b.hour, b.minute) to "${fmt(b.median)} bpm  (${fmt(b.low)}–${fmt(b.high)})" } }, slots = true) {
+                    RangeBars(bins.map { it.low }, bins.map { it.high }, bins.map { it.median }, color = Area.heart)
+                }
                 AxisLabels(listOf("%02d:00".format(bins.first().hour), "%02d:00".format(bins.last().hour)))
             }
         }
@@ -485,10 +510,15 @@ private fun LazyListScope.trend(title: String, t: com.mazzella.ourasync.data.Tre
         Stat(fmt(t.latest), unit, text, captionColor = when (isGood) { true -> good; false -> bad; null -> null })
         if (t.series.size > 1) {
             Spacer(Modifier.height(12.dp))
-            LineChart(t.series, color = color, baseline = t.baseline, showDots = true)
+            val last = t.series.lastIndex
+            Drill(t.series.size, { i ->
+                t.series[i].takeIf { it > 0 }?.let { (when (last - i) { 0 -> "Last night"; 1 -> "1 night before"; else -> "${last - i} nights before" }) to "${fmt(it)} $unit" }
+            }) { LineChart(t.series, color = color, baseline = t.baseline, showDots = true) }
             Text("dashed line: your baseline", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else EmptyNote("Trends appear after a few nights.")
     }
 }
+
+private fun stageName(c: Int) = when (c) { 1 -> "Deep"; 2 -> "Light"; 3 -> "REM"; else -> "Awake" }
 
 enum class Tab(val label: String) { Today("Today"), Sleep("Sleep"), Activity("Activity"), Heart("Heart"), Trends("Trends") }

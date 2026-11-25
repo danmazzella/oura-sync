@@ -103,26 +103,29 @@ private fun TrendCard(
     bars: Boolean = false, decimals: Int = 0, fixedMax: Double? = null, goal: Double? = null,
     signed: Boolean = false, thousandsFmt: Boolean = false,
 ) = HealthCard {
+    fun show(v: Double?) = when {
+        v == null -> "–"
+        thousandsFmt -> thousands(v)
+        signed && v >= 0 -> "+" + fmt(v, decimals)
+        else -> fmt(v, decimals)
+    }.let { "$it $unit".trim() }
     Row(verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text("daily average", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val avg = data.average
-        val text = when {
-            avg == null -> "–"
-            thousandsFmt -> thousands(avg)
-            signed && avg >= 0 -> "+" + fmt(avg, decimals)
-            else -> fmt(avg, decimals)
-        }
-        Text("$text $unit".trim(), style = MaterialTheme.typography.headlineSmall, color = color)
+        Text(show(data.average), style = MaterialTheme.typography.headlineSmall, color = color)
     }
     Spacer(Modifier.height(12.dp))
     if (data.present.size < 2) EmptyNote("Not enough data in this range yet.")
     else {
-        if (bars) DayBars(data.values, color, fixedMax = fixedMax, goal = goal)
-        else LineChart(data.values.map { it ?: Double.NaN }, color = color, height = 110.dp, showDots = data.values.size <= 31,
-            baseline = if (signed) 0.0 else null, positiveOnly = !signed)
+        val fmtFull = DateTimeFormatter.ofPattern("EEE, MMM d")
+        Drill(data.values.size, { i -> data.values[i]?.let { data.days[i].format(fmtFull) to show(it) } }, slots = bars,
+            rows = data.days.indices.reversed().mapNotNull { i -> data.values[i]?.let { data.days[i].format(fmtFull) to show(it) } }) {
+            if (bars) DayBars(data.values, color, fixedMax = fixedMax, goal = goal)
+            else LineChart(data.values.map { it ?: Double.NaN }, color = color, height = 110.dp, showDots = data.values.size <= 31,
+                baseline = if (signed) 0.0 else null, positiveOnly = !signed)
+        }
         val fmtDay = DateTimeFormatter.ofPattern(if (data.days.size <= 7) "EEE" else "MMM d")
         AxisLabels(listOf(data.days.first().format(fmtDay), data.days[data.days.size / 2].format(fmtDay), data.days.last().format(fmtDay)))
     }
