@@ -154,7 +154,17 @@ data class Symptoms(
 data class Biomarker(val type: String, val value: Double, val indicatesSymptoms: Boolean = false, val reason: String? = null)
 
 @Serializable
-data class Session(val start: String? = null, val end: String? = null, val label: String? = null)
+data class Session(
+    val start: String? = null,
+    val end: String? = null,
+    val label: String? = null,
+    @SerialName("duration_min") val durationMin: Double? = null,
+    @SerialName("is_workout") val isWorkout: Double? = null,
+    @SerialName("active_kcal") val activeKcal: Double? = null,
+    @SerialName("mean_met") val meanMet: Double? = null,
+) {
+    val day: String? get() = start?.take(10)
+}
 
 @Serializable
 data class Device(

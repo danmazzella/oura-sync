@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -392,6 +395,35 @@ fun ActivityScreen(s: Summary, padding: PaddingValues) {
                     Stat("${profile.count { it >= 5 } * 15}", "min", "vigorous", Modifier.weight(1f))
                     Stat("${profile.count { it in 2.0..<5.0 } * 15}", "min", "moderate", Modifier.weight(1f))
                     Stat(fmt(profile.maxOrNull()?.plus(1), 1), "MET", "peak", Modifier.weight(1f))
+                }
+            }
+        }
+        val sessions = s.activity.filter { it.day == day }
+        item {
+            HealthCard {
+                CardHeader(Icons.Filled.FitnessCenter, "Sessions", Area.activity, trailing = if (sessions.isEmpty()) null else "${sessions.size}")
+                Spacer(Modifier.height(8.dp))
+                if (sessions.isEmpty()) EmptyNote("No sessions detected. Anything ≥ 10 minutes at a brisk pace shows up here.")
+                sessions.forEach { w ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Icon(when (w.label) {
+                            "running" -> Icons.AutoMirrored.Filled.DirectionsRun
+                            "cycling" -> Icons.AutoMirrored.Filled.DirectionsBike
+                            "walking" -> Icons.AutoMirrored.Filled.DirectionsWalk
+                            else -> Icons.Filled.FitnessCenter
+                        }, null, tint = Area.activity)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text((w.label ?: "activity").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
+                            Text("${clock(w.start)} – ${w.end ?: ""}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${fmt(w.durationMin)} min", style = MaterialTheme.typography.titleMedium)
+                            w.activeKcal?.let { Text("${fmt(it)} kcal", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
                 }
             }
         }
