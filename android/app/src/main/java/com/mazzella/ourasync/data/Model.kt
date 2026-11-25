@@ -22,8 +22,27 @@ data class Summary(
     val symptoms: Symptoms? = null,
     val activity: List<Session> = emptyList(),
     val readiness: List<Readiness> = emptyList(),
+    val stress: Stress? = null,
     val error: String? = null,
 )
+
+@Serializable
+data class Stress(@SerialName("slot_minutes") val slotMinutes: Int = 15, val days: List<StressDay> = emptyList())
+
+@Serializable
+data class StressDay(
+    val date: String,
+    val summary: String,
+    @SerialName("stressed_min") val stressedMin: Int = 0,
+    @SerialName("engaged_min") val engagedMin: Int = 0,
+    @SerialName("relaxed_min") val relaxedMin: Int = 0,
+    @SerialName("restored_min") val restoredMin: Int = 0,
+    @SerialName("active_min") val activeMin: Int = 0,
+    val slots: List<StressSlot> = emptyList(),
+)
+
+@Serializable
+data class StressSlot(val unix: Long, val hm: String, val state: String, val hr: Double? = null, val rmssd: Double? = null)
 
 @Serializable
 data class Readiness(

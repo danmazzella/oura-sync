@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +96,7 @@ fun TodayScreen(s: Summary, padding: PaddingValues, open: (Tab) -> Unit) = Scree
             }
         }
     }
+    s.stress?.days?.lastOrNull()?.let { d -> item { StressCard(d) } }
     item {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             VitalTile("Resting HR", fmt(s.vitals.rhr.latest), "bpm", s.vitals.rhr.deltaPct, higherIsBetter = false,
@@ -186,6 +188,50 @@ private fun ReadinessCard(r: com.mazzella.ourasync.data.Readiness) = HealthCard 
             Text(fmt(c.score), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(36.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
+    }
+}
+
+object StressColors {
+    val stressed = Color(0xFFE53935); val engaged = Color(0xFFFFB300); val relaxed = Color(0xFF64B5F6)
+    val restored = Color(0xFF26A69A); val active = Color(0xFF7CB342)
+    fun of(state: String) = when (state) {
+        "stressed" -> stressed; "engaged" -> engaged; "relaxed" -> relaxed
+        "restored" -> restored; "active" -> active; else -> Color.Gray.copy(alpha = 0.3f)
+    }
+}
+
+@Composable
+private fun StressCard(d: com.mazzella.ourasync.data.StressDay) = HealthCard {
+    CardHeader(Icons.Filled.Spa, "Daytime stress", StressColors.restored, trailing = prettyDay(d.date))
+    Spacer(Modifier.height(12.dp))
+    val (title, color) = when (d.summary) {
+        "stressful" -> "Stressful day" to StressColors.stressed
+        "restored" -> "Restored" to StressColors.restored
+        "learning" -> "Learning your baseline" to MaterialTheme.colorScheme.onSurfaceVariant
+        else -> "Normal" to MaterialTheme.colorScheme.onSurface
+    }
+    Text(title, style = MaterialTheme.typography.titleLarge, color = color)
+    if (d.slots.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        // one segment per 15 min across the waking day
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+            val first = d.slots.first().unix
+            val last = d.slots.last().unix
+            val span = (last - first + 900).coerceAtLeast(900).toFloat()
+            d.slots.forEach { sl ->
+                val x = (sl.unix - first) / span * size.width
+                drawRoundRect(StressColors.of(sl.state), androidx.compose.ui.geometry.Offset(x, 0f),
+                    androidx.compose.ui.geometry.Size((900f / span * size.width - 2f).coerceAtLeast(2f), size.height),
+                    androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            }
+        }
+        AxisLabels(listOf(d.slots.first().hm, d.slots.last().hm))
+    }
+    Spacer(Modifier.height(12.dp))
+    StatRow {
+        Stat("${d.stressedMin}", "min", "stressed", Modifier.weight(1f), captionColor = StressColors.stressed)
+        Stat("${d.restoredMin}", "min", "restored", Modifier.weight(1f), captionColor = StressColors.restored)
+        Stat("${d.activeMin}", "min", "active", Modifier.weight(1f), captionColor = StressColors.active)
     }
 }
 
