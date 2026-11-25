@@ -81,6 +81,7 @@ class MainActivity : Activity() {
     }
 
     private fun log(line: String) {
+        android.util.Log.i("OuraSync", line)
         if (Thread.currentThread() != mainLooper.thread) return runOnUiThread { log(line) }
         out.append(line + "\n")
     }

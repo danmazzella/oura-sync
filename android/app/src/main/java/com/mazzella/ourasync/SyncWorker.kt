@@ -16,7 +16,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         if (Ring.prefs(applicationContext).getString("key", null) == null) return Result.success()
         var last = ""
         val outcome = try {
-            Ring.syncAndUpload(applicationContext) { last = it }
+            Ring.syncAndUpload(applicationContext) { last = it; android.util.Log.i("OuraSync", "bg: $it") }
             "ok: $last"
         } catch (e: Throwable) {
             "failed: ${e.message ?: e}"

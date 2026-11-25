@@ -150,8 +150,17 @@ class RingLink private constructor(private val log: (String) -> Unit) : BleWrite
         }
         val g = gatt!!
         await(what = "MTU request") { g.requestMtu(247) }
-        await(what = "service discovery") { g.discoverServices() }
-        val svc = g.getService(SERVICE) ?: error("not an Oura ring (service missing)")
+        // Reconnecting while the previous link is still tearing down can make Android
+        // report an empty service list; give it a moment and look again.
+        var svc: android.bluetooth.BluetoothGattService? = null
+        for (attempt in 1..3) {
+            await(what = "service discovery") { g.discoverServices() }
+            svc = g.getService(SERVICE)
+            if (svc != null) break
+            log("ring services not ready, retrying…")
+            kotlinx.coroutines.delay(1_500)
+        }
+        if (svc == null) error("not an Oura ring (service missing)")
         writeChar = svc.getCharacteristic(WRITE) ?: error("ring has no write characteristic")
         val notify = svc.characteristics.filter { it.uuid in NOTIFY }
         if (notify.isEmpty()) error("ring has no notify characteristics")
