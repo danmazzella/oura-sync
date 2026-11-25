@@ -59,7 +59,10 @@ private fun Screen(padding: PaddingValues, content: LazyListScope.() -> Unit) = 
 )
 
 /** Nights that actually have sleep in them, newest first. */
-private fun Summary.realNights() = nights.filter { it.durationH >= 1.0 }.sortedByDescending { it.startUnix ?: 0 }
+// the server can return a near-empty duplicate of a night (same bedtime); keep the one with the most readings
+fun Summary.realNights() = nights.filter { it.durationH >= 1.0 }
+    .groupBy { it.startUnix }.values.map { d -> d.maxBy { it.series?.temp?.size ?: 0 } }
+    .sortedByDescending { it.startUnix ?: 0 }
 
 // ───────────────────────────── Today ─────────────────────────────
 

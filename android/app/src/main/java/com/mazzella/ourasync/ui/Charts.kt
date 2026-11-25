@@ -27,7 +27,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawWithContent
@@ -195,7 +196,7 @@ fun ScoreRing(score: Int?, label: String, color: Color, modifier: Modifier = Mod
 fun hm(unix: Long): String = java.time.Instant.ofEpochSecond(unix).atZone(java.time.ZoneId.systemDefault())
     .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 
-/** Long-press and slide across [chart] to read one point; "Data" swaps the chart for a table.
+/** Touch and slide across [chart] to read one point; "Data" swaps the chart for a table.
  *  [point] gives (time label, value text) or null for no reading. [slots] = bar-style charts
  *  (n equal columns) rather than line charts (points at the ends). [rows] overrides the table. */
 @Composable
@@ -213,7 +214,7 @@ fun Drill(
     Column {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             val p = sel?.let(point)
-            Text(when { sel == null -> if (table) "" else "Hold and slide to inspect"; p == null -> "No reading"; else -> "${p.first}   ${p.second}" },
+            Text(when { sel == null -> if (table) "" else "Touch and slide to inspect"; p == null -> "No reading"; else -> "${p.first}   ${p.second}" },
                 style = if (sel == null) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
                 color = if (sel == null) muted else cursor, modifier = Modifier.weight(1f))
             androidx.compose.material3.TextButton(onClick = { table = !table; sel = null }) { Text(if (table) "Chart" else "Data") }
@@ -233,9 +234,18 @@ fun Drill(
                 .pointerInput(count, slots) {
                     fun idx(px: Float) = (if (slots) (px / size.width * count).toInt()
                         else (px / size.width * (count - 1)).roundToInt()).coerceIn(0, count - 1)
-                    detectDragGesturesAfterLongPress(
+                    detectHorizontalDragGestures(
                         onDragStart = { sel = idx(it.x) }, onDragEnd = { sel = null }, onDragCancel = { sel = null },
                     ) { change, _ -> change.consume(); sel = idx(change.position.x) }
+                }
+                // press shows the point at once; vertical drags still scroll the list
+                .pointerInput(count, slots) {
+                    detectTapGestures(onPress = {
+                        sel = (if (slots) (it.x / size.width * count).toInt()
+                            else (it.x / size.width * (count - 1)).roundToInt()).coerceIn(0, count - 1)
+                        tryAwaitRelease()
+                        sel = null
+                    })
                 }
                 .drawWithContent {
                     drawContent()

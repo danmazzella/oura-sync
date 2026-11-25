@@ -50,7 +50,7 @@ fun TrendsScreen(s: Summary, padding: PaddingValues) {
     val days = (n - 1 downTo 0).map { today.minusDays(it.toLong()) }
 
     // one main night per wake day: the longest
-    val nights = s.nights.filter { it.durationH >= 3 && it.day != null }
+    val nights = s.realNights().filter { it.durationH >= 3 && it.day != null }
         .groupBy { it.day!! }.mapValues { (_, v) -> v.maxBy { it.durationH } }
     fun nightMetric(f: (com.mazzella.ourasync.data.Night) -> Double?) =
         series(days, nights.mapNotNull { (d, nt) -> f(nt)?.let { d to it } }.toMap())
