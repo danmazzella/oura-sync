@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         val key = field("existing ring key (hex) — empty mints a new one", null)
         button("Pair reset ring") { launchOp { Ring.pair(this, key.text.toString(), ::log); SyncWorker.schedule(this) } }
         button("Sync now") { launchOp { Ring.syncAndUpload(this, ::log) } }
-        button("Enable HR + SpO2") { launchOp { Ring.enableMeasurements(this, ::log) } }
+        button("Enable measurements") { launchOp { Ring.enableMeasurements(this, ::log) } }
         button("Copy key to clipboard") {
             val k = p.getString("key", null) ?: return@button log("not paired")
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ring key", k))

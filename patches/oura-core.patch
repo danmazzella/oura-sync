@@ -1,8 +1,8 @@
 diff --git a/crates/oura-core/src/lib.rs b/crates/oura-core/src/lib.rs
-index 378e7e1..572c4fb 100644
+index 378e7e1..4f57d30 100644
 --- a/crates/oura-core/src/lib.rs
 +++ b/crates/oura-core/src/lib.rs
-@@ -1306,3 +1306,37 @@ mod raw_event_tests {
+@@ -1306,3 +1306,54 @@ mod raw_event_tests {
          let _ = std::fs::remove_dir_all(&dir);
      }
  }
@@ -19,11 +19,14 @@ index 378e7e1..572c4fb 100644
 +
 +#[uniffi::export(async_runtime = "tokio")]
 +impl RingSession {
-+    /// Turn on automatic daytime-HR and SpO2 measurement. Both are off after a
-+    /// self-pairing (the official app enables them at onboarding); this is the
-+    /// on-device equivalent of `oura features --enable-hr --enable-spo2`.
-+    pub async fn enable_measurements(&self, key_hex: String) -> Result<(), SyncError> {
-+        use oura_protocol::protocol::{feature, feature_mode};
++    /// Turn on every data-producing ring feature, AUTOMATIC: what the official app
++    /// enables at onboarding (daytime HR, SpO2, resting HR, exercise HR) plus real
++    /// steps, the CVA PPG sampler and ambient light. A self-paired ring has them all
++    /// off. Real steps goes before exercise HR, its prerequisite in the app
++    /// (docs/ring-features.md). Returns one `name: ok|error` line per feature; fails
++    /// only if the core ones (HR, SpO2) were rejected, since some rings refuse extras.
++    pub async fn enable_measurements(&self, key_hex: String) -> Result<String, SyncError> {
++        use oura_protocol::protocol::{capability, feature, feature_mode};
 +        let fail = SyncError::Failed;
 +        let key = parse_key(&key_hex).ok_or_else(|| fail("auth key must be 32 hex chars".into()))?;
 +        let client = OuraClient::new(FfiTransport {
@@ -31,12 +34,26 @@ index 378e7e1..572c4fb 100644
 +            writer: self.writer.clone(),
 +        });
 +        client.authenticate(&key).await.map_err(|e| fail(e.to_string()))?;
-+        for (label, id) in [("daytime HR", feature::DAYTIME_HR), ("SpO2", feature::SPO2)] {
-+            client
-+                .set_feature_mode(id, feature_mode::AUTOMATIC)
-+                .await
-+                .map_err(|e| fail(format!("enabling {label}: {e}")))?;
++        let mut lines = Vec::new();
++        let mut core_failed = false;
++        for (label, id, core) in [
++            ("daytime HR", feature::DAYTIME_HR, true),
++            ("SpO2", feature::SPO2, true),
++            ("resting HR", feature::RESTING_HR, false),
++            ("steps", capability::REAL_STEPS, false),
++            ("exercise HR", feature::EXERCISE_HR, false),
++            ("cardio PPG", 0x0d, false),
++            ("ambient light", capability::AMBIENT_LIGHT, false),
++        ] {
++            match client.set_feature_mode(id, feature_mode::AUTOMATIC).await {
++                Ok(()) => lines.push(format!("{label}: on")),
++                Err(e) => {
++                    core_failed |= core;
++                    lines.push(format!("{label}: rejected ({e})"));
++                }
++            }
 +        }
-+        Ok(())
++        let report = lines.join("\n");
++        if core_failed { Err(fail(report)) } else { Ok(report) }
 +    }
 +}
