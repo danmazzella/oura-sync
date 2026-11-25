@@ -77,8 +77,7 @@ fun TodayScreen(s: Summary, padding: PaddingValues, open: (Tab) -> Unit) = Scree
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 ScoreRing(s.readiness.lastOrNull()?.score?.toInt(), "Readiness", Area.readiness)
                 ScoreRing(night?.sleepScore?.score?.toInt(), "Sleep", Area.sleep)
-                // Activity score arrives once the server computes it.
-                ScoreRing(null, "Activity", Area.activity)
+                ScoreRing(s.activityScore.lastOrNull()?.score?.toInt(), "Activity", Area.activity)
             }
         }
     }
@@ -170,6 +169,11 @@ fun TodayScreen(s: Summary, padding: PaddingValues, open: (Tab) -> Unit) = Scree
     }
 }
 
+private val activityNames = mapOf(
+    "move_every_hour" to "Move every hour", "meet_daily_targets" to "Meet daily targets", "stay_active" to "Stay active",
+    "training_volume" to "Training volume", "training_frequency" to "Training frequency",
+)
+
 private val contributorNames = mapOf(
     "resting_hr" to "Resting heart rate", "previous_night" to "Previous night", "hrv_balance" to "HRV balance",
     "temperature" to "Body temperature", "sleep_balance" to "Sleep balance", "previous_day_activity" to "Previous day activity",
@@ -177,15 +181,22 @@ private val contributorNames = mapOf(
 )
 
 @Composable
-private fun ReadinessCard(r: com.mazzella.ourasync.data.Readiness) = HealthCard {
-    CardHeader(Icons.Filled.HealthAndSafety, "Readiness", Area.readiness,
-        trailing = if (r.provisional) "learning · ${r.nightsOfHistory}/14 nights" else prettyDay(r.date))
+private fun ReadinessCard(r: com.mazzella.ourasync.data.Readiness) =
+    ScoreCard(r, "Readiness", Icons.Filled.HealthAndSafety, Area.readiness, contributorNames,
+        if (r.provisional) "learning · ${r.nightsOfHistory}/14 nights" else prettyDay(r.date))
+
+@Composable
+private fun ScoreCard(
+    r: com.mazzella.ourasync.data.Readiness, title: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color, names: Map<String, String>, trailing: String,
+) = HealthCard {
+    CardHeader(icon, title, tint, trailing = trailing)
     Spacer(Modifier.height(12.dp))
     r.contributors.sortedByDescending { it.weight }.forEach { c ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-            Text(contributorNames[c.key] ?: c.key, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(names[c.key] ?: c.key, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             androidx.compose.material3.LinearProgressIndicator(
-                progress = { (c.score / 100).toFloat() }, color = Area.readiness,
+                progress = { (c.score / 100).toFloat() }, color = tint,
                 modifier = Modifier.width(110.dp).height(6.dp), drawStopIndicator = {},
             )
             Text(fmt(c.score), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(36.dp),
@@ -396,6 +407,12 @@ fun ActivityScreen(s: Summary, padding: PaddingValues) {
                     Stat("${profile.count { it in 2.0..<5.0 } * 15}", "min", "moderate", Modifier.weight(1f))
                     Stat(fmt(profile.maxOrNull()?.plus(1), 1), "MET", "peak", Modifier.weight(1f))
                 }
+            }
+        }
+        s.activityScore.find { it.date == day }?.let { a ->
+            item {
+                ScoreCard(a, "Activity score  ${fmt(a.score)}", Icons.AutoMirrored.Filled.DirectionsWalk, Area.activity, activityNames,
+                    if (a.provisional) "learning · first week" else "")
             }
         }
         val sessions = s.activity.filter { it.day == day }

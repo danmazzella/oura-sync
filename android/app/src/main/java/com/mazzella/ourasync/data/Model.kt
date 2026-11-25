@@ -23,6 +23,7 @@ data class Summary(
     val activity: List<Session> = emptyList(),
     val readiness: List<Readiness> = emptyList(),
     val stress: Stress? = null,
+    @SerialName("activity_score") val activityScore: List<Readiness> = emptyList(),
     val error: String? = null,
 )
 
