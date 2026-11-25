@@ -37,8 +37,7 @@ object Ring {
             log("paired ${r.serial} (${if (r.minted) "new key" else "existing key"})")
             // A self-paired ring measures nothing until these are on.
             try {
-                link.session.enableMeasurements(r.keyHex)
-                log("measurements on: heart rate, SpO2, resting + exercise HR, steps")
+                link.session.enableMeasurements(r.keyHex).lines().forEach(log)
             } catch (e: Throwable) {
                 log("couldn't enable measurements (${e.message}); use the button to retry")
             }
@@ -48,15 +47,14 @@ object Ring {
         }
     }
 
-    /** Turn on HR, SpO2, steps etc. (off after a self-pairing). */
+    /** Turn on every data-producing ring feature (all off after a self-pairing). */
     suspend fun enableMeasurements(ctx: Context, log: (String) -> Unit) = busy.withLock {
         val p = prefs(ctx)
         val key = p.getString("key", null) ?: error("not paired")
         val address = p.getString("address", null) ?: error("not paired")
         val link = RingLink.open(ctx, RingLink.adapter(ctx).getRemoteDevice(address), bond = false, log)
         try {
-            link.session.enableMeasurements(key)
-            log("measurements on: heart rate, SpO2, resting + exercise HR, steps")
+            link.session.enableMeasurements(key).lines().forEach(log)
         } finally {
             link.close("done")
         }
