@@ -33,7 +33,7 @@ class MainActivity : Activity() {
         }.also(col::addView)
         fun button(label: String, onClick: () -> Unit) = Button(this).apply { text = label; setOnClickListener { onClick() } }.also(col::addView)
 
-        val server = field("upload server, e.g. http://host:8091", p.getString("server", "http://host:8091"))
+        val server = field("upload server, e.g. https://oura.example.com/upload", p.getString("server", "https://oura.example.com/upload"))
         val token = field("upload token", p.getString("token", null)).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }

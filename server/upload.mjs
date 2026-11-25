@@ -34,7 +34,8 @@ const authorized = (header = '') => {
 };
 
 const str = (v, max) => { if (typeof v !== 'string' || v.length > max) throw new Error('bad string'); return v; };
-const optStr = (v, max) => (v === null ? null : str(v, max));
+// Android's JSONObject drops keys whose value is null, so treat missing as null too.
+const optStr = (v, max) => (v == null ? null : str(v, max));
 const int = (v, min, max) => { if (!Number.isSafeInteger(v) || v < min || v > max) throw new Error('bad integer'); return v; };
 
 function validate(payload) {

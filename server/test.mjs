@@ -45,6 +45,11 @@ test('inserts new events and dedupes a resend', async () => {
   db.close();
 });
 
+test('accepts device rows with missing optional fields', async () => {
+  const r = await post({ device: [{ serial: 'S2', updated_unix: 2 }], events: [{ ...ev(4), serial: 'S2' }] });
+  assert.equal(r.status, 200);
+});
+
 test('rejects a wrong token', async () => {
   assert.equal((await post(batch, 'y'.repeat(40))).status, 401);
 });

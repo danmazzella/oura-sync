@@ -4,11 +4,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- allowBackup off: the ring key lives in app prefs. Cleartext is for the LAN upload server. -->
+    <!-- allowBackup off: the ring key lives in app prefs. -->
     <application
         android:label="Oura Sync"
         android:allowBackup="false"
-        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".MainActivity" android:label="Ring" android:exported="false" />
         <activity android:name=".DashboardActivity" android:exported="true"
