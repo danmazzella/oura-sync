@@ -7,6 +7,13 @@ Built on [open_health](https://github.com/Th0rgal/open_health) (ring protocol, d
 The server runs a fork of it, [danmazzella/open_health](https://github.com/danmazzella/open_health) (branch `mazzella`),
 which adds Readiness and Activity scores, daytime stress, detected activity sessions and Ring 4 SpO2.
 
+<p align="center">
+  <img src="docs/screenshots/today.png" width="24%" alt="Today: Readiness, Sleep and Activity scores" />
+  <img src="docs/screenshots/sleep.png" width="24%" alt="Sleep: stages through the night" />
+  <img src="docs/screenshots/activity.png" width="24%" alt="Activity: steps, calories and movement through the day" />
+  <img src="docs/screenshots/heart.png" width="24%" alt="Heart: resting heart rate and HRV against baseline" />
+</p>
+
 ## How it fits together
 
 ```
