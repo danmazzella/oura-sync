@@ -80,15 +80,99 @@ dashboard at `/` (protect it with basic auth), upload server at `/upload/`.
 
 ## Setup
 
-1. **Server.** Check out the open_health fork and build it (`cargo build --release -p oura-cli`). Create an upload token:
-   `openssl rand -hex 32 > ~/.oura-upload-token && chmod 600 ~/.oura-upload-token`. Then
-   `OPEN_HEALTH_DIR=/path/to/open_health pm2 start server/ecosystem.config.cjs`
-   (upload server on :8091, dashboard on 127.0.0.1:8090). Put both behind an HTTPS reverse proxy as described above.
-2. **Core library.** `./build-core.sh /path/to/open_health` (needs Rust, `cargo-ndk` and the Android NDK).
-3. **App.** Optionally set your server as the default in `android/local.properties`:
-   `ourasync.server=https://oura.example.com`. Build with `cd android && ./gradlew installDebug` (Android 13+).
-   In the app's Settings, set the server URL, the upload token and the dashboard login, then pair the ring.
-   The ring must be factory-reset before pairing, which removes it from the Oura app.
+You need a server that's always on (anything that runs Rust and Node: a Mac mini, a Linux box, a VPS),
+a domain or hostname with HTTPS pointing at it, an arm64 Android phone on Android 13 or newer, and a Mac
+to build the app's native library (`build-core.sh` uses macOS `sed` and a `.dylib`).
 
-To deploy open_health updates: `DEPLOY_HOST=user@host ./server/deploy-open-health.sh`
-(`OPEN_HEALTH_DIR` defaults to `/opt/code/open_health`).
+### 1. Backend (on the server)
+
+Prerequisites: [Rust](https://rustup.rs), Node 22.13 or newer (the upload server uses the built-in
+`node:sqlite`), and pm2 (`npm install -g pm2`).
+
+```sh
+# open_health fork: ring decoding, scores and the dashboard
+git clone -b mazzella https://github.com/danmazzella/open_health.git /opt/code/open_health
+cd /opt/code/open_health && cargo build --release -p oura-cli
+
+# this repo: the upload server
+git clone https://github.com/danmazzella/oura-sync.git /opt/code/oura-sync
+
+# shared secret the phone sends with each upload (keep it, you'll paste it into the app)
+openssl rand -hex 32 > ~/.oura-upload-token && chmod 600 ~/.oura-upload-token && cat ~/.oura-upload-token
+
+# start the upload server (:8091) and the dashboard (127.0.0.1:8090)
+OPEN_HEALTH_DIR=/opt/code/open_health pm2 start /opt/code/oura-sync/server/ecosystem.config.cjs
+pm2 save && pm2 startup   # restart both after a reboot
+```
+
+The upload server creates `data/oura.db` inside the open_health checkout on first start.
+
+**Reverse proxy.** Serve both over HTTPS on one hostname: the dashboard at `/` behind a basic-auth login,
+and the upload server at `/upload/` (the prefix is stripped; it has its own token). An nginx example:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name oura.example.com;
+    # ssl_certificate ... (e.g. from certbot)
+
+    location /upload/ {
+        proxy_pass http://127.0.0.1:8091/;
+        client_max_body_size 32m;
+    }
+    location / {
+        auth_basic "oura";
+        auth_basic_user_file /etc/nginx/oura.htpasswd;   # htpasswd -c /etc/nginx/oura.htpasswd <user>
+        proxy_pass http://127.0.0.1:8090;
+        proxy_read_timeout 120s;   # the first summary after new data can take a while
+    }
+}
+```
+
+**Check it.** `https://oura.example.com/` should ask for the login and then show the dashboard (empty
+until the first upload). `curl -X POST https://oura.example.com/upload/events` should return
+`{"error":"unauthorized"}`. To run the upload server's tests: `OURA_BIN=/opt/code/open_health/target/release/oura node --test server/test.mjs`.
+
+**Optional.** For Oura's own sleep and activity models in the dashboard, see open_health's
+[dashboard guide](https://github.com/danmazzella/open_health/blob/mazzella/dashboard/README.md).
+
+**Updates.** From your own machine: `DEPLOY_HOST=user@host ./server/deploy-open-health.sh`
+pulls, rebuilds and restarts open_health (`OPEN_HEALTH_DIR` defaults to `/opt/code/open_health`).
+
+### 2. Android app (on a Mac)
+
+Prerequisites: Android Studio (or the Android SDK) with NDK `27.1.12297006`, Rust, the Android target and `cargo-ndk`:
+
+```sh
+rustup target add aarch64-linux-android
+cargo install cargo-ndk
+export ANDROID_HOME=~/Library/Android/sdk
+```
+
+Build the native library and its Kotlin bindings from an open_health checkout (the fork, or upstream
+plus `patches/`, which the script applies and then reverts):
+
+```sh
+git clone -b mazzella https://github.com/danmazzella/open_health.git ../open_oura_src/open_health
+./build-core.sh   # or: ./build-core.sh /path/to/open_health
+```
+
+Optionally make your server the app's default by adding this to `android/local.properties` (git-ignored):
+
+```properties
+ourasync.server=https://oura.example.com
+```
+
+Connect the phone with USB debugging on, then `cd android && ./gradlew installDebug`.
+
+### 3. First run
+
+1. **Factory-reset the ring** (this removes it from the Oura app) and keep it near the phone.
+2. Open the app, tap the gear for **Settings**, and fill in **Server** (your HTTPS URL), **Upload token**
+   (the contents of `~/.oura-upload-token`) and **Dashboard login** (your htpasswd user and password).
+3. Tap **Pair a ring** and allow the Bluetooth permission. Pairing also turns on the ring's sensors
+   (if that step fails, tap **Turn on all measurements**). Then use **Copy ring key** and save the key in a
+   password manager: it's the only copy, and without it you'd have to factory-reset the ring again after reinstalling the app.
+4. Tap **Sync now**. Tap **Background sync** and accept the one-time prompt to sync and upload about every hour.
+5. The Today, Sleep, Activity, Heart and Trends tabs fill in from the server. Scores need a few nights
+   before they settle, and Readiness says "learning" for its first two weeks.
