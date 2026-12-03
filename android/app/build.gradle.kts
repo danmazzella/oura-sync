@@ -15,8 +15,12 @@ android {
         versionCode = 1
         versionName = "0.1"
         ndk { abiFilters += "arm64-v8a" }
+        // Default server URL, from `ourasync.server=` in local.properties (git-ignored); can be changed in Settings.
+        val server = rootProject.file("local.properties").takeIf { it.exists() }?.readLines()
+            ?.firstNotNullOfOrNull { it.trim().removePrefix("ourasync.server=").takeIf { v -> v != it.trim() } } ?: ""
+        buildConfigField("String", "DEFAULT_SERVER", "\"${server.trim()}\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

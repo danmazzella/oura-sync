@@ -25,7 +25,7 @@ object Ring {
     /** The Mac mini's base URL: dashboard at `/`, uploads at `/upload/events`. */
     fun server(ctx: Context): String =
         prefs(ctx).getString("server", null)?.trim()?.trimEnd('/')?.removeSuffix("/upload")?.ifEmpty { null }
-            ?: "https://oura.example.com"
+            ?: BuildConfig.DEFAULT_SERVER
     fun dbPath(ctx: Context) = File(ctx.filesDir, "oura.db").path
 
     /** Adopt a factory-reset ring. Reuses [existingKey] (hex) if given, else mints one. Returns the key. */

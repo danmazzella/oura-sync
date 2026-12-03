@@ -1,6 +1,6 @@
 // pm2 start /opt/code/oura-sync/server/ecosystem.config.cjs
 // Token: `openssl rand -hex 32 > ~/.oura-upload-token && chmod 600 ~/.oura-upload-token`
-const OH = '/opt/code/open_health';
+const OH = process.env.OPEN_HEALTH_DIR || '/opt/code/open_health';
 const DB = `${OH}/data/oura.db`;
 
 module.exports = {
